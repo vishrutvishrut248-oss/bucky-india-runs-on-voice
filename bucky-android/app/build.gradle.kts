@@ -7,16 +7,6 @@ plugins {
 
 android {
     namespace = "com.bucky.companion"
-
-    // A release keystore (not the debug one: Play Protect flags "Android Debug" builds).
-    signingConfigs {
-        create("release") {
-            storeFile = file(System.getenv("BUCKY_KEYSTORE") ?: "/home/user/keys/bucky-release.jks")
-            storePassword = System.getenv("BUCKY_STOREPASS") ?: "bucky2026"
-            keyAlias = System.getenv("BUCKY_KEYALIAS") ?: "bucky"
-            keyPassword = System.getenv("BUCKY_KEYPASS") ?: "bucky2026"
-        }
-    }
     compileSdk = 34
 
     defaultConfig {
@@ -34,15 +24,11 @@ android {
     }
 
     buildTypes {
-        debug { isMinifyEnabled = false; isDebuggable = false }
+        debug { isMinifyEnabled = false }
         release {
-            // Signed with the release keystore and NOT minified: Play Protect's "unknown app" prompt comes from
-            // debug signing + missing verifiable provenance. Same code, clean signature, nothing stripped.
-            signingConfig = signingConfigs.getByName("release")
-            isMinifyEnabled = false
-            isShrinkResources = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            isDebuggable = false
         }
     }
 

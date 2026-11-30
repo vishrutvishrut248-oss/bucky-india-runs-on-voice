@@ -56,46 +56,20 @@ class Settings(private val kv: KeyValueStore) : CursorStore, RecordStore {
     var shareCity: String get() = s("city"); set(v) = put("city", v)
     // ── Direct AI providers: Gemini first, Groq backup, OpenRouter free router last ──
     /** Personal keys are kept in app-private preferences and are never hard-coded in source or written to logs. */
-    // The owner's keys ship INSIDE the app (built into the APK at build time), so a fresh install talks to
-    // every free provider with nothing to type. Anything typed in Settings overrides them; clearing the field
-    // goes back to the built-in key instead of breaking the app.
-    var geminiKey: String get() = s("gemini_key").ifBlank { BuiltInKeys.clean(BuiltInKeys.GEMINI) }; set(v) = put("gemini_key", v.trim().ifEmpty { null })
-    var groqKey: String get() = s("groq_key").ifBlank { BuiltInKeys.clean(BuiltInKeys.GROQ) }; set(v) = put("groq_key", v.trim().ifEmpty { null })
-    var openRouterKey: String get() = s("openrouter_key").ifBlank { BuiltInKeys.clean(BuiltInKeys.OPENROUTER) }; set(v) = put("openrouter_key", v.trim().ifEmpty { null })
+    var geminiKey: String get() = s("gemini_key"); set(v) = put("gemini_key", v.trim().ifEmpty { null })
+    var groqKey: String get() = s("groq_key"); set(v) = put("groq_key", v.trim().ifEmpty { null })
+    var openRouterKey: String get() = s("openrouter_key"); set(v) = put("openrouter_key", v.trim().ifEmpty { null })
     /** The Gemini model to ask first; other Gemini models are tried if it is retired. */
-    var geminiModel: String get() = s("gemini_model", GEMINI_LITE); set(v) = put("gemini_model", v.trim().ifEmpty { null })
+    var geminiModel: String get() = s("gemini_model", "gemini-flash-latest"); set(v) = put("gemini_model", v.trim().ifEmpty { null })
     /** Gemini's natural voice; when unavailable, Android's installed Hindi/English voice is used. */
     var humanVoice: Boolean get() = b("human_voice", true); set(v) = put("human_voice", v)
     var voiceName: String get() = s("voice_name", "Kore"); set(v) = put("voice_name", v)
-    // ── the two extra free providers (no card): NVIDIA NIM and Mistral ──
-    var nvidiaKey: String get() = s("nvidia_key").ifBlank { BuiltInKeys.clean(BuiltInKeys.NVIDIA) }; set(v) = put("nvidia_key", v.trim().ifEmpty { null })
-    var mistralKey: String get() = s("mistral_key").ifBlank { BuiltInKeys.clean(BuiltInKeys.MISTRAL) }; set(v) = put("mistral_key", v.trim().ifEmpty { null })
-
     /** Sarvam AI (Bulbul): Indian, human-sounding voices for Hindi/Hinglish. The person's own key (dashboard.sarvam.ai), kept only on this phone. With it, the friend speaks in this voice. */
     var sarvamKey: String get() = s("sarvam_key"); set(v) = put("sarvam_key", v.trim().ifEmpty { null })
     var sarvamVoice: String get() = s("sarvam_voice", "anushka"); set(v) = put("sarvam_voice", v)
     val smartBrain get() = geminiKey.isNotEmpty()
-    val anyAiKey get() = geminiKey.isNotEmpty() || groqKey.isNotEmpty() || openRouterKey.isNotEmpty() ||
-        nvidiaKey.isNotEmpty() || mistralKey.isNotEmpty()
-    val voiceAiKey get() = geminiKey.isNotEmpty() || groqKey.isNotEmpty() || openRouterKey.isNotEmpty() || nvidiaKey.isNotEmpty()
-
-    // ── AUTO-ROTATE ── a provider can hold several keys; a dead one is skipped and the next takes over.
-    private fun ring(name: String, first: String?) = listOfNotNull(first?.trim()?.ifEmpty { null }) +
-        s("${name}_ring").split("|").map { it.trim() }.filter { it.isNotEmpty() }
-
-    fun ringOf(provider: String): List<String> = when (provider) {
-        "gemini" -> ring("gemini", geminiKey)
-        "groq" -> ring("groq", groqKey)
-        "openrouter" -> ring("openrouter", openRouterKey)
-        "nvidia" -> ring("nvidia", nvidiaKey)
-        "mistral" -> ring("mistral", mistralKey)
-        else -> emptyList()
-    }.distinct()
-
-    fun addToRing(provider: String, key: String) {
-        val k = key.trim(); if (k.isEmpty()) return
-        put("${provider}_ring", (ringOf(provider) + k).distinct().joinToString("|"))
-    }
+    val anyAiKey get() = geminiKey.isNotEmpty() || groqKey.isNotEmpty() || openRouterKey.isNotEmpty()
+    val voiceAiKey get() = geminiKey.isNotEmpty() || groqKey.isNotEmpty()
 
     // ── listening ──
     var wakeOn: Boolean get() = b("wake_on", false); set(v) = put("wake_on", v)
@@ -137,27 +111,6 @@ class Settings(private val kv: KeyValueStore) : CursorStore, RecordStore {
     override var pendingResolve: Pair<String, String>?
         get() = kv.getString("pending_resolve")?.let { runCatching { JSONArray(it) }.getOrNull() }?.let { it.optString(0) to it.optString(1) }
         set(v) = put("pending_resolve", v?.let { JSONArray().put(it.first).put(it.second).toString() })
-
-    companion object {
-        // Model ids as the free endpoints know them today (live-tested 2026-11-30).
-        const val GEMINI_LITE = "gemini-3.5-flash-lite"      // the workhorse: fastest free model that also hears audio
-        const val GEMINI_MAIN = GEMINI_LITE
-        const val GEMINI_38 = "gemini-3.8-flash"
-        const val GEMINI_36 = "gemini-3.6-flash"
-        const val GROQ_CHAT_MODEL = "openai/gpt-oss-120b"
-        const val GROQ_CHAT_BACKUP = "openai/gpt-oss-20b"
-        const val OPENROUTER_FREE_ROUTER = "openrouter/free"
-        const val OPENROUTER_OMNI = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
-        const val OPENROUTER_HEYGEN = "heygen/heygen-voice-1-turbo:free"
-        const val NVIDIA_CHAT_MODEL = "nvidia/nemotron-3-ultra-550b-a55b"
-        const val NVIDIA_CHAT_BACKUP = "nvidia/nemotron-3.5-lightning-30b-a3b"
-        const val MISTRAL_CHAT_MODEL = "mistral-small-latest"
-        const val MISTRAL_SMALL_MODEL = "mistral-small-latest"
-
-        /** The two ends of a key: enough for the owner to recognise it, useless to anyone reading over a shoulder. */
-        fun masked(key: String): String =
-            if (key.length <= 8) "••••" else "••••••" + key.takeLast(4)
-    }
 
     /** Signing out: the login and the circle's local copy go; the friend's name and the choices stay. */
     fun signOut() { token = ""; userId = ""; handle = ""; cursor = 0; record = null; pendingResolve = null; phoneOnly = false }

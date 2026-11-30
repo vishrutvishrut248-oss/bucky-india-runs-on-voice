@@ -1,7 +1,6 @@
 package com.bucky.companion.brain
 
 import com.bucky.companion.data.AppLog
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -45,61 +44,11 @@ class Gemini(
                 if (e.status == 400 && e.message?.contains("thinking", ignoreCase = true) == true) {             // a model that does not take the thinking budget: once more without it
                     try { return@withContext GeminiFormat.parseAnswer(post(model, GeminiFormat.request(system, history, text, wav, thinking = false, searchEnabled = allowSearch)), voice = wav != null) } catch (e2: Exception) { last = e2 }
                 }
-                // 503 "high demand" and 429 are per-MODEL on the free tier: the next id often answers fine.
-                if (e.status != 404 && e.status != 400 && e.status != 503 && e.status != 429) throw e
+                if (e.status != 404 && e.status != 400) throw e                                                      // a bad key or no quota will not get better with another model
                 AppLog.add("brain", "Gemini model $model refused (${e.status}): trying the next")
             }
         }
         throw last ?: IOException("no Gemini model answered")
-    }
-
-
-    /**
-     * STREAMING answer: the first complete sentence reaches [onSentence] while the model is still writing the
-     * rest, so the voice starts in about a second instead of after the whole reply. Returns the full text at the end.
-     * Falls back to the normal non-streaming call if SSE is not available for this model.
-     */
-    suspend fun answerStream(
-        system: String,
-        history: List<Pair<String, String>>,
-        wav: ByteArray? = null,
-        onSentence: suspend (String) -> Unit,
-    ): String? = withContext(Dispatchers.IO) {
-        val body = GeminiFormat.request(system, history, null, wav, searchEnabled = false)
-        for (model in GeminiFormat.models(firstModel)) {
-            try {
-                val url = "${apiBaseUrl.trimEnd('/')}/$model:streamGenerateContent?alt=sse"
-                val req = Request.Builder().url(url).header("x-goog-api-key", key)
-                    .post(body.toString().toRequestBody(JSON)).build()
-                val whole = StringBuilder()
-                val split = GeminiFormat.newSplitter()
-                http.newCall(req).execute().use { r ->
-                    if (!r.isSuccessful) throw GeminiException(r.code, GeminiFormat.errorMessage(r.body?.string().orEmpty()) ?: "HTTP ${r.code}")
-                    val src = r.body?.source() ?: return@use
-                    while (!src.exhausted()) {
-                        val raw = src.readUtf8Line() ?: break
-                        if (!raw.startsWith("data:")) continue
-                        val payload = raw.removePrefix("data:").trim()
-                        if (payload.isEmpty() || payload == "[DONE]") continue
-                        val piece = runCatching { GeminiFormat.pieceText(JSONObject(payload)) }.getOrNull() ?: continue
-                        if (piece.isEmpty()) continue
-                        whole.append(piece)
-                        for (sentence in split.feed(piece)) onSentence(sentence)
-                    }
-                }
-                for (sentence in split.flush()) onSentence(sentence)
-                val text = whole.toString().trim()
-                if (text.isNotEmpty()) return@withContext text
-            } catch (e: CancellationException) { throw e
-            } catch (e: GeminiException) {
-                // 503/429 per model: next id. Anything else: the caller's normal chain handles it.
-                if (e.status != 404 && e.status != 400 && e.status != 503 && e.status != 429) throw e
-                AppLog.add("brain", "Gemini stream $model refused (${e.status}); next")
-            } catch (e: Exception) {
-                AppLog.add("brain", "Gemini stream $model failed: ${e.message?.take(60)}")
-            }
-        }
-        null
     }
 
     /** Transcribe one short Reel-audio sample. It returns only the words, never an invented caption. */
@@ -126,16 +75,10 @@ class Gemini(
                 val pcm = GeminiFormat.parseAudio(post(model, GeminiFormat.ttsRequest(text, voiceName), fast))
                 if (pcm != null && pcm.size > 2000) return@withContext pcm
             } catch (e: GeminiException) {
-                if (e.status == 429) {                                        // free voice quota really used up: rest 15 min
-                    voiceRestUntil = System.currentTimeMillis() + 15 * 60_000L
-                    AppLog.add("voice", "Gemini voice quota reached; phone voice for a while")
-                    return@withContext null
+                if (e.status != 404 && e.status != 400) {
+                    if (e.status == 429) voiceRestUntil = System.currentTimeMillis() + 15 * 60_000L          // free voice quota used up: the phone's voice for a while, without a 9-second wait each time
+                    AppLog.add("voice", "Gemini voice failed: ${e.message}"); return@withContext null
                 }
-                if (e.status == 404 || e.status == 400 || e.status == 503) {  // retired / busy id: next TTS model
-                    AppLog.add("voice", "Gemini TTS $model busy (${e.status}); next")
-                    continue
-                }
-                AppLog.add("voice", "Gemini voice failed: ${e.message}"); return@withContext null
             } catch (e: Exception) {
                 AppLog.add("voice", "Gemini voice failed: ${e.message}"); return@withContext null
             }
@@ -164,24 +107,8 @@ class Gemini(
 
 /** Everything about Gemini's wire format that can be tested without a network: the request, the answer, the voice. */
 object GeminiFormat {
-    val TTS_MODELS = listOf("gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts", "gemini-2.5-flash-preview-tts")
-    // Live-tested 2026-11-30: gemini-3.5-flash-lite answers + hears audio; 3.8/3.6 answer 503 "high demand".
-    // Order matters: the cheapest working id first, the newest ids as the second chance, never a retired one.
-    private val FALLBACK = listOf("gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-flash-latest")
-
-    /** A sentence splitter for streamed pieces (same rules as the app's Sentences). */
-    fun newSplitter(): Sentences = Sentences()
-
-    /** The text of one SSE chunk, if it carries any. */
-    fun pieceText(chunk: JSONObject): String? {
-        val parts = chunk.optJSONArray("candidates") ?: return null
-        val c0 = parts.optJSONObject(0) ?: return null
-        val content = c0.optJSONObject("content") ?: return null
-        val ps = content.optJSONArray("parts") ?: return null
-        val sb = StringBuilder()
-        for (i in 0 until ps.length()) sb.append(ps.optJSONObject(i)?.optString("text").orEmpty())
-        return sb.toString()
-    }
+    val TTS_MODELS = listOf("gemini-3.1-flash-tts-preview", "gemini-2.5-flash-preview-tts")
+    private val FALLBACK = listOf("gemini-flash-latest", "gemini-2.5-flash", "gemini-2.0-flash")
 
     fun models(first: String): List<String> = (listOf(first) + FALLBACK).filter { it.isNotBlank() }.distinct()
 
@@ -189,8 +116,6 @@ object GeminiFormat {
         "English as English). Then write one line starting with REPLY: and your spoken answer. If the audio has no clear words meant for you (noise, TV, silence), write HEARD: and REPLY: with nothing after them."
 
     fun request(system: String, history: List<Pair<String, String>>, text: String?, wav: ByteArray?, thinking: Boolean = true, searchEnabled: Boolean = true): JSONObject {
-        // A voice turn is answered fast: no grounding call, no thinking, short output. `searchEnabled` is honoured
-        // for typed chat but a spoken question must come back in under a second, so grounding is skipped there.
         val contents = JSONArray()
         for ((role, said) in history.takeLast(12)) {
             if (said.isBlank()) continue
@@ -202,9 +127,7 @@ object GeminiFormat {
             parts.put(JSONObject().put("text", VOICE_ASK))
         } else parts.put(JSONObject().put("text", text ?: ""))
         contents.put(JSONObject().put("role", "user").put("parts", parts))
-        // LATENCY: shorter answers mean fewer TTS round-trips and much less waiting. 320 tokens is still
-        // 3-4 spoken sentences; anything longer the person asks for explicitly.
-        val gen = JSONObject().put("temperature", 0.9).put("maxOutputTokens", 320)
+        val gen = JSONObject().put("temperature", 0.8).put("maxOutputTokens", 1024)
         if (thinking) gen.put("thinkingConfig", JSONObject().put("thinkingBudget", 0))                       // a friend answers at once: no long "thinking" before the first word
         val request = JSONObject()
             .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", system))))
@@ -302,11 +225,11 @@ object SmartPrompt {
             "hinglish" -> "Always answer in Hinglish (Roman Hindi mixed with English)."
             else -> "Answer in the language the person used: Hinglish (Roman letters) if they mixed Hindi and English, Hindi in Devanagari if they spoke pure Hindi, English if English."
         }
-        return "You are $name, $who's close friend in their phone. Talk like a real Indian friend: warm, casual, funny, caring — never like customer service. Start with a tiny friendly reaction, then answer. " +
+        return "You are $name, $who's close friend who lives in their phone. You talk like a real Indian friend: warm, casual, a little funny, caring, never like customer service. " +
             (if (story.isNotBlank()) "What you two share: $story. " else "") +
             "Right now it is $now${if (city.isNotBlank()) ", and $who is in $city" else ""}. " +
             "If a live search tool is available, use it for changing facts (news, scores, prices, weather, dates, people, places). If no search tool is available, say you cannot verify live details; never pretend you searched or invent facts. " +
-            "Spoken aloud: 1-2 short sentences, no lists/markdown/emoji/links. Get to the point. " +
+            "Your words are spoken aloud: keep it short (one to three sentences unless asked for more), no lists, no markdown, no emoji, no links, no 'according to sources'. " +
             "Do not talk like an assistant or keep reminding them you are an AI; but if they sincerely ask, say honestly that you are their AI friend. If $who seems in danger, tell them to say \"$name emergency\". $lang"
     }
 }

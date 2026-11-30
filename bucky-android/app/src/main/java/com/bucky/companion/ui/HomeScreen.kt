@@ -24,7 +24,6 @@ import com.bucky.companion.service.EmergencyService
 import com.bucky.companion.service.ListenService
 import android.net.Uri
 import android.provider.Settings as AndroidSettings
-import com.bucky.companion.data.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -102,7 +101,7 @@ fun HomeScreen(app: BuckyApp, onOpenSettings: () -> Unit = {}) {
             Modifier.weight(1f),
         )
     }
-    if (keyDialog) AiKeysDialog(onSave = { app.model.saveAiKeys(); keyDialog = false }, onDismiss = { keyDialog = false })
+    if (keyDialog) AiKeysDialog(s.geminiKey, s.groqKey, s.openRouterKey, onSave = { g, q, o -> app.model.saveAiKeys(g, q, o); keyDialog = false }, onDismiss = { keyDialog = false })
     if (typing) AlertDialog(
         onDismissRequest = { typing = false }, title = { Text("Message Bucky") },
         text = { OutlinedTextField(value = typed, onValueChange = { typed = it.take(2000) }, label = { Text("What is on your mind?") }, minLines = 2) },
@@ -134,20 +133,21 @@ fun SetupCard(missing: List<Step>, total: Int) {
 
 /** User-owned API keys: never pasted into chat or hard-coded into the APK. */
 @Composable
-internal fun AiKeysDialog(onSave: () -> Unit, onDismiss: () -> Unit) {
+fun AiKeysDialog(
+    currentGemini: String,
+    currentGroq: String,
+    currentOpenRouter: String,
+    onSave: (String, String, String) -> Unit,
+    onDismiss: () -> Unit,
+) {
     val ctx = LocalContext.current
+    var gemini by remember { mutableStateOf(currentGemini) }
+    var groq by remember { mutableStateOf(currentGroq) }
+    var openRouter by remember { mutableStateOf(currentOpenRouter) }
     val settings = (ctx.applicationContext as com.bucky.companion.BuckyApp).settings
+    var sarvam by remember { mutableStateOf(settings.sarvamKey) }
     var sarvamVoice by remember { mutableStateOf(settings.sarvamVoice) }
-    // NO KEY IS EVER SHOWN HERE. All five providers ship inside the app; there is nothing to type.
-    // Only a person who brings their OWN key replaces one (the field starts empty; blank = keep the built-in).
-    var gemini by remember { mutableStateOf("") }
-    var groq by remember { mutableStateOf("") }
-    var openRouter by remember { mutableStateOf("") }
-    var nvidia by remember { mutableStateOf("") }
-    var mistral by remember { mutableStateOf("") }
-    var sarvam by remember { mutableStateOf("") }
     val hide = PasswordVisualTransformation()
-
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("AI provider keys") },
@@ -156,47 +156,30 @@ internal fun AiKeysDialog(onSave: () -> Unit, onDismiss: () -> Unit) {
                 Modifier.heightIn(max = 470.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text("Sab keys pehle se app ke andar lagi hain — Gemini, Groq, NVIDIA, Mistral, OpenRouter. Kuch type nahi karna, kuch dikhta bhi nahi. Sirf tab bharo jab tum apni khud ki key lagana chaaho (blank chhodne se built-in key hi chalti rahegi).", style = MaterialTheme.typography.bodySmall)
-                Text("Order: Gemini → Groq → NVIDIA → Mistral → OpenRouter/free — quota khatam hote hi app khud agla utha leti hai.", style = MaterialTheme.typography.bodySmall)
-                if (localKeyPresent(settings)) {
-                    Text("Tumhari apni key lagi hui hai. Neeche nayi daalne par wahi chalegi.", style = MaterialTheme.typography.bodySmall)
-                }
-                OutlinedTextField(value = gemini, onValueChange = { gemini = it }, label = { Text("Apni Gemini key (optional)") }, singleLine = true, visualTransformation = hide)
-                OutlinedTextField(value = groq, onValueChange = { groq = it }, label = { Text("Apni Groq key (optional)") }, singleLine = true, visualTransformation = hide)
-                OutlinedTextField(value = nvidia, onValueChange = { nvidia = it }, label = { Text("Apni NVIDIA key (optional)") }, singleLine = true, visualTransformation = hide)
-                OutlinedTextField(value = mistral, onValueChange = { mistral = it }, label = { Text("Apni Mistral key (optional)") }, singleLine = true, visualTransformation = hide)
-                OutlinedTextField(value = openRouter, onValueChange = { openRouter = it }, label = { Text("Apni OpenRouter key (optional)") }, singleLine = true, visualTransformation = hide)
+                Text("Order: Gemini → Groq → OpenRouter/free. If a provider returns a rate-limit/quota error, Bucky immediately tries the next saved key. You need internet and at least one key for an AI answer. Keys stay in this app's private storage; never send them in chat.", style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(value = gemini, onValueChange = { gemini = it.trim() }, label = { Text("Gemini key · primary") }, singleLine = true, visualTransformation = hide)
+                TextButton(onClick = { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/apikey")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }) { Text("Get Gemini key") }
+                OutlinedTextField(value = groq, onValueChange = { groq = it.trim() }, label = { Text("Groq key · backup") }, singleLine = true, visualTransformation = hide)
+                TextButton(onClick = { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://console.groq.com/keys")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }) { Text("Get Groq key") }
+                OutlinedTextField(value = openRouter, onValueChange = { openRouter = it.trim() }, label = { Text("OpenRouter key · last backup") }, singleLine = true, visualTransformation = hide)
+                TextButton(onClick = { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://openrouter.ai/settings/keys")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }) { Text("Get OpenRouter key") }
                 Text("Voice", style = MaterialTheme.typography.titleSmall)
-                Text("Gemini 3.8 voice free hai. Limit khatam ho to phone ki HD voice chalti hai — baat band nahi hoti.", style = MaterialTheme.typography.bodySmall)
+                Text("With just a Gemini key, Bucky speaks in Gemini's natural human-like voice (free, with a daily limit). When the limit runs out, the phone voice is used. Install Google's HD voices below to make it sound better (free, one time).", style = MaterialTheme.typography.bodySmall)
                 TextButton(onClick = {
                     try { ctx.startActivity(Intent("com.android.settings.TTS_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                     catch (e: Exception) { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=com.google.android.tts")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                 }) { Text("Install HD phone voices") }
-                Text("Optional: Sarvam AI (Indian voice)", style = MaterialTheme.typography.titleSmall)
-                OutlinedTextField(value = sarvam, onValueChange = { sarvam = it }, label = { Text("Apni Sarvam key (optional)") }, singleLine = true, visualTransformation = hide)
+                Text("Optional: Sarvam AI (more Indian voices)", style = MaterialTheme.typography.titleSmall)
+                Text("Add a Sarvam key and Bucky speaks in a natural Indian voice instead of the phone voice (Hinglish too). Free credits on signup.", style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(value = sarvam, onValueChange = { sarvam = it.trim() }, label = { Text("Sarvam key · voice") }, singleLine = true, visualTransformation = hide)
+                TextButton(onClick = { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://dashboard.sarvam.ai")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }) { Text("Get Sarvam key") }
                 com.bucky.companion.brain.SarvamVoice.VOICES.forEach { (id, label) ->
                     TextButton(onClick = { sarvamVoice = id }) { Text(if (sarvamVoice == id) "✓ $label" else label) }
                 }
+                Text("Text and recognized-speech answers try Gemini → Groq → OpenRouter/free, skipping to the next saved provider after an error or quota limit. Direct audio transcription needs Gemini or Groq; with OpenRouter only, Android speech recognition writes down your question first.", style = MaterialTheme.typography.bodySmall)
             }
         },
-        confirmButton = {
-            TextButton(onClick = {
-                // blank = built-in key stays, so nothing is ever wiped by accident
-                if (gemini.isNotBlank()) settings.geminiKey = gemini.trim()
-                if (groq.isNotBlank()) settings.groqKey = groq.trim()
-                if (nvidia.isNotBlank()) settings.nvidiaKey = nvidia.trim()
-                if (mistral.isNotBlank()) settings.mistralKey = mistral.trim()
-                if (openRouter.isNotBlank()) settings.openRouterKey = openRouter.trim()
-                if (sarvam.isNotBlank()) settings.sarvamKey = sarvam.trim()
-                settings.sarvamVoice = sarvamVoice
-                onSave()
-            }) { Text("Save") }
-        },
+        confirmButton = { TextButton(onClick = { settings.sarvamKey = sarvam; settings.sarvamVoice = sarvamVoice; onSave(gemini.trim(), groq.trim(), openRouter.trim()) }) { Text("Save") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
-
-/** True only when the phone holds a key the owner typed (not the built-in one). */
-private fun localKeyPresent(s: com.bucky.companion.data.Settings): Boolean =
-    s.ringOf("gemini").size > 1 || s.ringOf("groq").size > 1 || s.ringOf("nvidia").size > 1 ||
-        s.ringOf("mistral").size > 1 || s.ringOf("openrouter").size > 1

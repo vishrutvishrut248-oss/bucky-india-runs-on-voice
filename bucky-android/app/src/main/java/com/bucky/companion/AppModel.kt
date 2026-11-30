@@ -238,23 +238,19 @@ class AppModel(private val app: BuckyApp) {
         app.ensureService(app)
     }
 
-    fun saveAiKeys() {
-        // The dialog itself keeps the masked fields intact; here only the side effects that depend on keys run.
+    fun saveAiKeys(gemini: String, groq: String, openRouter: String) {
+        app.settings.geminiKey = gemini
+        app.settings.groqKey = groq
+        app.settings.openRouterKey = openRouter
         if (!app.settings.voiceAiKey && app.settings.reelSoundOn) {
             app.settings.reelSoundOn = false
             com.bucky.companion.service.ReelAudioService.stop(app)
         }
-        val enabled = listOfNotNull(
-            "Gemini".takeIf { app.settings.geminiKey.isNotBlank() },
-            "Groq".takeIf { app.settings.groqKey.isNotBlank() },
-            "NVIDIA".takeIf { app.settings.nvidiaKey.isNotBlank() },
-            "Mistral".takeIf { app.settings.mistralKey.isNotBlank() },
-            "OpenRouter".takeIf { app.settings.openRouterKey.isNotBlank() },
-        )
+        val enabled = listOfNotNull("Gemini".takeIf { gemini.isNotBlank() }, "Groq backup".takeIf { groq.isNotBlank() }, "OpenRouter/free last".takeIf { openRouter.isNotBlank() })
         say(if (enabled.isEmpty()) "AI keys removed. The wake word still works, but answers need at least one key." else "Saved: ${enabled.joinToString(" → ")}. Keys are stored only in this app's private storage. If one hits its limit, the next is used automatically.")
     }
 
-    fun saveGeminiKey(key: String) { app.settings.geminiKey = key; saveAiKeys() }
+    fun saveGeminiKey(key: String) = saveAiKeys(key, app.settings.groqKey, app.settings.openRouterKey)
 
     /** “This phone only”: no server/account is needed for chat, but one of the user's provider keys and internet are. */
     fun usePhoneOnly() {

@@ -13,9 +13,7 @@ import kotlin.math.sqrt
 class SpeechGate(
     private val frameSamples: Int = 320,                // 20 ms at 16 kHz
     private val startFrames: Int = 3,
-    // LATENCY: 300 ms of quiet ends the turn (was 500 ms). Still long enough that a breath between two
-    // words does not cut the person off, but it takes 200 ms off every single reply.
-    private val hangoverFrames: Int = 15,
+    private val hangoverFrames: Int = 25,               // half a second of quiet ends a stretch of speech
     private val preRollFrames: Int = 12,
     private val minRms: Double = 300.0,
     private val noiseFactor: Double = 3.0,

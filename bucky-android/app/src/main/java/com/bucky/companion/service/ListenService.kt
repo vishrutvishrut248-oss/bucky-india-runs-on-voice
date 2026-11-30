@@ -478,40 +478,9 @@ class ListenService : Service() {
         cloudJob?.cancel()
         cloudJob = scope.launch {
             try {
-                // LATENCY: stream the answer, speak sentence 1 the moment it exists. Only if streaming is
-                // impossible (no Gemini, SSE blocked) does the older one-shot path run.
-                val streamed = run {
-                    val t = app.speaker.begin(); turn = t
-                    val s = app.settings
-                    val voice = when {
-                        s.sarvamKey.isNotEmpty() -> "sarvam:${s.sarvamVoice}"
-                        s.humanVoice && s.geminiKey.isNotEmpty() && com.bucky.companion.brain.Gemini.voiceAvailable() -> "gemini:${s.voiceName}"
-                        else -> null
-                    }
-                    var spoke = false
-                    val said = StringBuilder()
-                    val text = try {
-                        app.aiBackends.answerVoiceStream(app.smartSystem(), history.toList(), pcm) { sentence ->
-                            spoke = true
-                            said.append(sentence).append(" ")
-                            t.add(Line(sentence, voice, if (TextLanguage.language(sentence) == "hindi") "hi-IN" else "en-IN"))
-                        }
-                    } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
-                    if (!spoke || text.isNullOrBlank()) { t.stop(); null } else {
-                        t.end { }
-                        said.toString().trim()
-                    }
-                }
-                val r = if (streamed != null) {
-                    history += "user" to (app.talk.state.value.lines.lastOrNull { it.who == com.bucky.companion.talk.Who.You }?.text ?: "")
-                    while (history.size > 12) history.removeAt(0)
-                    history += "assistant" to streamed
-                    while (history.size > 12) history.removeAt(0)
-                    SmartReply(null, streamed)
-                } else app.aiBackends.answerVoice(app.smartSystem(), history.toList(), pcm)
+                val r = app.aiBackends.answerVoice(app.smartSystem(), history.toList(), pcm)
                 val heard = r.heard?.trim().orEmpty()
-                val alreadySpoken = streamed != null
-                if (heard.isEmpty() && !alreadySpoken) {
+                if (heard.isEmpty()) {
                     AppLog.add("ears", "AI provider heard no words; trying Android speech recognition")
                     if (session.phase == Phase.Listening && startPhoneRecognizer(100)) {
                         app.talk.quiet(id, "The provider couldn't understand that. Trying phone speech recognition — please say it again.")
@@ -521,7 +490,7 @@ class ListenService : Service() {
                     }
                     return@launch
                 }
-                if (heard.isNotEmpty()) AppLog.add("ears", "heard by direct AI provider: \"${heard.take(100)}\"")
+                AppLog.add("ears", "heard by direct AI provider: \"${heard.take(100)}\"")
                 legacyTurn = id
                 pending = heard to r
                 app.talk.heard(id, heard)

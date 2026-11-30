@@ -266,7 +266,7 @@ fun SettingsScreen(app: BuckyApp) {
             smartKeySet = s.anyAiKey, geminiKeySet = s.smartBrain, humanVoice = humanVoice, voiceName = voiceName, talkOver = talkOver, silentEmergency = silent),
         actions,
     )
-    if (keyDialog) AiKeysDialog(onSave = { app.model.saveAiKeys(); reelSound = s.reelSoundOn; keyDialog = false; tick++ }, onDismiss = { keyDialog = false })
+    if (keyDialog) AiKeysDialog(s.geminiKey, s.groqKey, s.openRouterKey, onSave = { g, q, o -> app.model.saveAiKeys(g, q, o); reelSound = s.reelSoundOn; keyDialog = false; tick++ }, onDismiss = { keyDialog = false })
     if (accessibilityDisclosure) AlertDialog(
         onDismissRequest = { accessibilityDisclosure = false },
         title = { Text("Before enabling Instagram access") },

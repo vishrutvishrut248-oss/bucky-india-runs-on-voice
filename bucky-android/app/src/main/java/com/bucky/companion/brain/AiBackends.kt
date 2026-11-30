@@ -21,39 +21,15 @@ class AiBackends(
     private val geminiApiBaseUrl: String = "https://generativelanguage.googleapis.com/v1beta/models",
     private val groqBaseUrl: String = "https://api.groq.com/openai/v1",
     private val openRouterBaseUrl: String = "https://openrouter.ai/api/v1",
-    private val nvidiaBaseUrl: String = "https://integrate.api.nvidia.com/v1",
-    private val mistralBaseUrl: String = "https://api.mistral.ai/v1",
 ) {
-    private fun gemini(model: String = settings.geminiModel, key: String = settings.geminiKey) =
-        Gemini(key, model, http, geminiApiBaseUrl)
+    private fun gemini() = Gemini(settings.geminiKey, settings.geminiModel, http, geminiApiBaseUrl)
 
-    /** Every provider may hold a ring of keys; a revoked key (401/403) fails over to the next one silently. */
-    private suspend fun withKeys(provider: String, call: suspend (String) -> SmartReply): SmartReply {
-        val keys = settings.ringOf(provider)
-        if (keys.isEmpty()) throw ProviderException(provider, 401, "no $provider key saved")
-        var last: Exception? = null
-        for (k in keys) {
-            try { return call(k) }
-            catch (e: CancellationException) { throw e }
-            catch (e: Exception) {
-                last = e
-                val dead = (e is ProviderException && (e.status == 401 || e.status == 403)) ||
-                    (e is GeminiException && (e.status == 401 || e.status == 403))
-                AppLog.add("brain", "$provider key ${Settings.masked(k)} failed" + if (dead) " (dead: skipping it)" else "")
-                if (!dead) throw e
-            }
-        }
-        throw last ?: ProviderException(provider, 401, "no working key")
-    }
-
-    fun anyChatKey(): Boolean = settings.anyAiKey
-    fun anyVoiceKey(): Boolean = settings.voiceAiKey
+    fun anyChatKey(): Boolean = settings.geminiKey.isNotBlank() || settings.groqKey.isNotBlank() || settings.openRouterKey.isNotBlank()
+    fun anyVoiceKey(): Boolean = settings.geminiKey.isNotBlank() || settings.groqKey.isNotBlank()
 
     /** A provider that hit its rate limit/quota is skipped for 10 minutes so the next key answers instantly. */
     private fun ready(name: String): Boolean {
-        val keyed = listOfNotNull("Gemini".takeIf { settings.geminiKey.isNotBlank() }, "Groq".takeIf { settings.groqKey.isNotBlank() },
-            "OpenRouter".takeIf { settings.openRouterKey.isNotBlank() }, "NVIDIA".takeIf { settings.nvidiaKey.isNotBlank() },
-            "Mistral".takeIf { settings.mistralKey.isNotBlank() })
+        val keyed = listOfNotNull("Gemini".takeIf { settings.geminiKey.isNotBlank() }, "Groq".takeIf { settings.groqKey.isNotBlank() }, "OpenRouter".takeIf { settings.openRouterKey.isNotBlank() })
         val now = System.currentTimeMillis()
         if (keyed.all { (restUntil[it] ?: 0L) > now }) return true   // everyone is resting: try anyway
         return (restUntil[name] ?: 0L) <= now
@@ -67,76 +43,34 @@ class AiBackends(
         }
     }
 
-    /** Normal text route: Gemini's newest ids first (they answer with search grounding), then the rest. */
+    /** Normal text route: Gemini (search grounding) → Groq → OpenRouter's free router. */
     suspend fun answer(system: String, history: List<Pair<String, String>>, text: String): SmartReply {
         val errors = mutableListOf<String>()
-        for (model in listOf(settings.geminiModel.ifBlank { Settings.GEMINI_LITE }, Settings.GEMINI_38, Settings.GEMINI_36, Settings.GEMINI_LITE).distinct()) {
-            if (settings.geminiKey.isBlank() || !ready("Gemini")) break
-            try { return withKeys("gemini") { k -> gemini(model, k).answer(system, history, text = text, allowSearch = settings.online) } }
+        if (settings.geminiKey.isNotBlank() && ready("Gemini")) {
+            try { return gemini().answer(system, history, text = text, allowSearch = settings.online) }
             catch (e: CancellationException) { throw e }
-            catch (e: Exception) {
-                // 503/429/404 are per-model: try the next Gemini id, do not rest the whole provider.
-                val perModel = e is GeminiException && e.status in setOf(400, 404, 429, 503)
-                if (!perModel) rest("Gemini", e)
-                errors += providerError("Gemini/$model", e)
-                AppLog.add("brain", "Gemini/$model failed; next (${providerError("Gemini", e)})")
-            }
+            catch (e: Exception) { rest("Gemini", e); errors += providerError("Gemini", e); AppLog.add("brain", "Gemini failed; trying Groq (${providerError("Gemini", e)})") }
         }
-        for ((name, model) in listOf("Groq" to Settings.GROQ_CHAT_MODEL, "Groq" to Settings.GROQ_CHAT_BACKUP)) {
-            if (settings.groqKey.isBlank() || !ready("Groq")) break
-            try { return withKeys("groq") { k -> chat("Groq", groqBaseUrl, k, model, system, history, text) } }
+        if (settings.groqKey.isNotBlank() && ready("Groq")) {
+            try { return chat("Groq", groqBaseUrl, settings.groqKey, "llama-3.3-70b-versatile", system, history, text) }
             catch (e: CancellationException) { throw e }
-            catch (e: Exception) { rest("Groq", e); errors += providerError("Groq", e); AppLog.add("brain", "Groq failed; next (${providerError("Groq", e)})") }
-        }
-        if (settings.nvidiaKey.isNotBlank() && ready("NVIDIA")) {
-            for (m in listOf(Settings.NVIDIA_CHAT_MODEL, Settings.NVIDIA_CHAT_BACKUP)) {
-                try { return withKeys("nvidia") { k -> chat("NVIDIA", nvidiaBaseUrl, k, m, system, history, text) } }
-                catch (e: CancellationException) { throw e }
-                catch (e: Exception) { rest("NVIDIA", e); errors += providerError("NVIDIA", e); AppLog.add("brain", "NVIDIA/$m failed; next") }
-            }
-        }
-        if (settings.mistralKey.isNotBlank() && ready("Mistral")) {
-            try { return withKeys("mistral") { k -> chat("Mistral", mistralBaseUrl, k, Settings.MISTRAL_CHAT_MODEL, system, history, text) } }
-            catch (e: CancellationException) { throw e }
-            catch (e: Exception) { rest("Mistral", e); errors += providerError("Mistral", e); AppLog.add("brain", "Mistral failed; next") }
+            catch (e: Exception) { rest("Groq", e); errors += providerError("Groq", e); AppLog.add("brain", "Groq failed; trying OpenRouter (${providerError("Groq", e)})") }
         }
         if (settings.openRouterKey.isNotBlank() && ready("OpenRouter")) {
-            try { return withKeys("openrouter") { k -> chat("OpenRouter", openRouterBaseUrl, k, Settings.OPENROUTER_FREE_ROUTER, system, history, text, openRouter = true) } }
+            try { return chat("OpenRouter", openRouterBaseUrl, settings.openRouterKey, "openrouter/free", system, history, text, openRouter = true) }
             catch (e: CancellationException) { throw e }
             catch (e: Exception) { rest("OpenRouter", e); errors += providerError("OpenRouter", e); AppLog.add("brain", "OpenRouter failed (${providerError("OpenRouter", e)})") }
         }
-        throw IOException(errors.joinToString("; ").ifBlank { "Koi AI key kaam nahi kar rahi. Settings me key daalo ya internet check karo." })
-    }
-
-    // ── LATENCY: split the spoken reply as soon as the text arrives, so sentence 1 is synthesised while
-    //     sentence 2 is still being generated. This is the single biggest cut to time-to-first-word.
-    private val splitterPool = java.util.concurrent.ConcurrentHashMap<String, Sentences>()
-
-    /** Clears the incremental splitter for a turn (called when a new voice turn starts). */
-    fun resetStream() { splitterPool.clear() }
-
-    /** Text chunks as they would be spoken: complete sentences only, flushed at the end. */
-    fun splitForSpeech(chunk: String, flush: Boolean = false): List<String> {
-        val sp = splitterPool.getOrPut("s") { Sentences() }
-        val out = if (flush) (sp.feed(chunk) + sp.flush()) else sp.feed(chunk)
-        return out.map { it.trim() }.filter { it.isNotEmpty() }
+        throw IOException(errors.joinToString("; ").ifBlank { "No AI API key is set. Add Gemini, Groq, or OpenRouter in Settings." })
     }
 
     /** Voice route: Gemini hears and answers in one call; on failure Groq transcribes, then Groq/OpenRouter answers the text. */
     suspend fun answerVoice(system: String, history: List<Pair<String, String>>, pcm16kMono: ByteArray): SmartReply {
         val wav = GeminiFormat.wav(pcm16kMono, 16_000)
         if (settings.geminiKey.isNotBlank() && ready("Gemini")) {
-            for (model in listOf(settings.geminiModel.ifBlank { Settings.GEMINI_LITE }, Settings.GEMINI_38, Settings.GEMINI_36, Settings.GEMINI_LITE).distinct()) {
-                // LATENCY: a spoken turn never blocks on Google Search grounding (that alone was 3-8 s).
-                // If the person's question really needs live facts, the typed chat path still searches.
-                try { return withKeys("gemini") { k -> gemini(model, k).answer(system, history, wav = wav, allowSearch = false) } }
-                catch (e: CancellationException) { throw e }
-                catch (e: Exception) {
-                    val perModel = e is GeminiException && e.status in setOf(400, 404, 429, 503)
-                    if (!perModel) rest("Gemini", e)
-                    AppLog.add("brain", "Gemini voice/$model failed; next (${e.message?.take(60)})")
-                }
-            }
+            try { return gemini().answer(system, history, wav = wav, allowSearch = settings.online) }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) { rest("Gemini", e); AppLog.add("brain", "Gemini voice failed; trying Groq transcription (${e.message})") }
         }
         if (settings.groqKey.isNotBlank() && ready("Groq")) {
             val heard = try { transcribeGroq(settings.groqKey, wav) }
@@ -148,30 +82,6 @@ class AiBackends(
             }
         }
         throw IOException("Voice could not be transcribed. Check the Gemini/Groq key or use tap-to-talk with the phone recogniser.")
-    }
-
-
-    /**
-     * LATENCY-FIRST voice turn: identical audio-in answer, but sentence 1 is handed to [onSentence] the moment
-     * it exists. The caller starts speaking immediately and appends later sentences as they arrive.
-     * Returns the text that was spoken (or null when streaming is not possible, so the caller uses answerVoice).
-     */
-    suspend fun answerVoiceStream(
-        system: String,
-        history: List<Pair<String, String>>,
-        pcm16kMono: ByteArray,
-        onSentence: suspend (String) -> Unit,
-    ): String? {
-        if (settings.geminiKey.isBlank() || !ready("Gemini")) return null
-        val wav = GeminiFormat.wav(pcm16kMono, 16_000)
-        for (model in listOf(Settings.GEMINI_LITE, settings.geminiModel.ifBlank { Settings.GEMINI_LITE }, Settings.GEMINI_38, Settings.GEMINI_36).distinct()) {
-            try {
-                val text = withKeys("gemini") { k -> SmartReply(null, gemini(model, k).answerStream(system, history, wav, onSentence).orEmpty()) }.reply
-                if (text.isNotBlank()) return text
-            } catch (e: CancellationException) { throw e
-            } catch (e: Exception) { AppLog.add("brain", "Gemini voice stream/$model failed; next (${e.message?.take(60)})") }
-        }
-        return null
     }
 
     /** Short optional Reel-audio transcript. Prefer the dedicated speech-to-text API to avoid an extra chat-generation call. */
@@ -192,16 +102,6 @@ class AiBackends(
 
     private suspend fun answerAfterGeminiFailure(system: String, history: List<Pair<String, String>>, text: String): SmartReply {
         val errors = mutableListOf<String>()
-        if (settings.nvidiaKey.isNotBlank() && ready("NVIDIA")) {
-            try { return withKeys("nvidia") { k -> chat("NVIDIA", nvidiaBaseUrl, k, Settings.NVIDIA_CHAT_MODEL, system, history, text) } }
-            catch (e: CancellationException) { throw e }
-            catch (e: Exception) { rest("NVIDIA", e); errors += "NVIDIA: ${e.message ?: "failed"}" }
-        }
-        if (settings.mistralKey.isNotBlank() && ready("Mistral")) {
-            try { return withKeys("mistral") { k -> chat("Mistral", mistralBaseUrl, k, Settings.MISTRAL_CHAT_MODEL, system, history, text) } }
-            catch (e: CancellationException) { throw e }
-            catch (e: Exception) { rest("Mistral", e); errors += "Mistral: ${e.message ?: "failed"}" }
-        }
         if (settings.groqKey.isNotBlank() && ready("Groq")) {
             try { return chat("Groq", groqBaseUrl, settings.groqKey, "llama-3.3-70b-versatile", system, history, text) }
             catch (e: CancellationException) { throw e }

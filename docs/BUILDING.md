@@ -49,10 +49,10 @@ $BT/apksigner verify --print-certs Bucky-release.apk   # CN=Bucky dikhna chahiye
 
 ## 5. Keys wapas safe karo
 ```bash
-python3 tools/bake-keys.py --restore    # BuiltInKeys.kt me placeholders wapas
+python3 tools/bake-keys.py --restore    # Settings.kt me placeholders wapas
 ```
 
-**Kbi bhi** apni `BuiltInKeys.kt` (bhari hui) commit mat karna. `.gitignore` me already block hai.
+**Kbi bhi** apni `Settings.kt` (bhari hui) commit mat karna. `.gitignore` me already block hai.
 
 ## Play Protect
 Sideloaded APK par Google ka "unsafe" prompt **har** APK par aata hai jo Play Store se nahi aaya.

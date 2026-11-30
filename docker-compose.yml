@@ -1,0 +1,16 @@
+services:
+  bucky:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "3000:3000"
+    environment:
+      - PORT=${PORT:-3000}
+      - GEMINI_KEY=${GEMINI_KEY:-}
+      - GROQ_KEY=${GROQ_KEY:-}
+      - NVIDIA_KEY=${NVIDIA_KEY:-}
+      - MISTRAL_KEY=${MISTRAL_KEY:-}
+      - OPENROUTER_KEY=${OPENROUTER_KEY:-}
+      - SARVAM_KEY=${SARVAM_KEY:-}
+    restart: unless-stopped

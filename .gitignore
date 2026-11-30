@@ -1,0 +1,31 @@
+# Environment & secrets (never commit real keys)
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+
+# APK / build binaries (keep repo lightweight & key-free)
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# Android / Gradle
+*.iml
+.gradle/
+**/build/
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+.idea/
+.kotlin/
+*.hprof
+
+# Python / OS
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.DS_Store
+Thumbs.db

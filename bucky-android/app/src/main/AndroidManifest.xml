@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:tools="http://schemas.android.com/tools" xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- what the app needs, and why. There is no CALL_PHONE, no SEND_SMS and no READ_CONTACTS here on purpose: in an emergency Bucky tells the people in your circle (in the app) and nobody else. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />                         <!-- local wake word, activated questions and explicitly consented playback capture -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />                  <!-- sent to your circle only in an emergency -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />    <!-- the siren of somebody else's emergency -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />                <!-- an alert over the lock screen -->
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />            <!-- an alert that gets past Do Not Disturb, if the person allows it -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+
+    <queries><package android:name="com.instagram.android" /></queries>                          <!-- to find Instagram's uid: only its sound may be captured -->
+
+    <uses-feature android:name="android.hardware.microphone" android:required="true" />
+    <uses-feature android:name="android.hardware.location" android:required="false" />
+
+    <application
+        android:name=".BuckyApp"
+        android:label="@string/app_name"
+        android:icon="@drawable/ic_launcher_vector"
+        android:allowBackup="false"
+        android:usesCleartextTraffic="false"
+        android:theme="@style/Theme.Bucky">
+
+        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity android:name=".ui.EmergencyActivity" android:exported="false" android:launchMode="singleTop" android:showWhenLocked="true" android:turnScreenOn="true"
+            android:excludeFromRecents="true" android:taskAffinity="" />
+        <activity android:name=".ui.IncomingAlertActivity" android:exported="false" android:launchMode="singleTop" android:showWhenLocked="true" android:turnScreenOn="true"
+            android:excludeFromRecents="true" android:taskAffinity="" />
+
+        <service android:name=".service.ListenService" android:exported="false" android:foregroundServiceType="microphone|location|dataSync|specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="waits for alerts from the person's emergency circle, and listens for the wake word on the phone" />
+        </service>
+        <service android:name=".service.EmergencyService" android:exported="false" android:foregroundServiceType="location|dataSync|specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="runs the person's own emergency: siren, location and the alert to their circle" />
+        </service>
+        <service android:name=".service.AlertService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
+
+
+
+        <service android:name=".push.BuckyMessagingService" android:exported="false">
+            <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT" /></intent-filter>
+        </service>
+
+        <receiver android:name=".service.ActionReceiver" android:exported="false" />
+        <receiver android:name=".service.TimerReceiver" android:exported="false" />
+        <receiver android:name=".service.BootReceiver" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /></intent-filter>
+        </receiver>
+    </application>
+</manifest>

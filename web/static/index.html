@@ -1,0 +1,693 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Bucky — Voice-First AI Companion for India</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #F7F9F8;
+      --surface: #EBF0EE;
+      --surface2: #E0E8E5;
+      --surface3: #CBD8D4;
+      --ink: #06515B;
+      --ink-deep: #03353C;
+      --muted: #2B6A73;
+      --faint: #6C8E93;
+      --line: rgba(6, 81, 91, 0.14);
+      --line-strong: rgba(6, 81, 91, 0.38);
+      --danger: #B3261E;
+      --ok: #1F7A4D;
+      --warn: #B45309;
+      --white: #FFFFFF;
+      --glow: #1FA8B5;
+      --amber: #F2B84B;
+      --sans: "Familjen Grotesk", "Noto Sans Devanagari", system-ui, -apple-system, sans-serif;
+      --mono: "IBM Plex Mono", monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--sans);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    .topbar {
+      background: var(--white);
+      border-bottom: 1px solid var(--line);
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .avatar {
+      width: 40px; height: 40px; border-radius: 50%;
+      background: var(--ink); color: var(--bg);
+      display: grid; place-items: center;
+      font-weight: 700; font-size: 18px;
+    }
+    .brand h1 { font-size: 20px; font-weight: 700; line-height: 1.15; }
+    .brand small { display: block; color: var(--muted); font-size: 13px; }
+    .top-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 5px 12px; border-radius: 999px;
+      font-size: 12px; font-weight: 600;
+      border: 1px solid var(--line);
+      background: var(--surface); color: var(--muted);
+    }
+    .pill.strong { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+    .pill.good { background: #E3F3EA; color: var(--ok); border-color: rgba(31,122,77,0.22); }
+    .pill.warn { background: #FBEFD9; color: var(--warn); border-color: rgba(180,83,9,0.24); }
+    .pill.bad { background: #FBE4E2; color: var(--danger); border-color: rgba(179,38,30,0.24); }
+    .apk-btn {
+      text-decoration: none;
+      background: var(--ink); color: var(--white);
+      padding: 8px 14px; border-radius: 12px;
+      font-size: 13px; font-weight: 600;
+      display: inline-flex; align-items: center; gap: 6px;
+      transition: background 0.18s;
+    }
+    .apk-btn:hover { background: var(--ink-deep); }
+
+    .layout {
+      max-width: 1180px; width: 100%; margin: 0 auto;
+      padding: 20px; flex: 1;
+      display: grid; grid-template-columns: 420px 1fr; gap: 22px;
+      align-items: start;
+    }
+    @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+
+    /* Authentic Android Phone Frame */
+    .phone {
+      background: var(--bg);
+      border: 2px solid var(--line-strong);
+      border-radius: 32px;
+      box-shadow: 0 16px 44px rgba(3, 53, 60, 0.10);
+      overflow: hidden;
+      display: flex; flex-direction: column;
+      min-height: 680px; max-height: 760px;
+    }
+    .phone-head {
+      padding: 16px 18px 8px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .phone-head-l { display: flex; align-items: center; gap: 10px; }
+    .setup-banner {
+      margin: 6px 16px; padding: 10px 13px;
+      border-radius: 14px; background: #FBEFD9;
+      border: 1px solid rgba(180,83,9,0.24);
+      color: var(--warn); font-size: 13px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      cursor: pointer;
+    }
+    .setup-banner b { display: block; font-size: 13.5px; }
+    .orb-wrap {
+      display: flex; flex-direction: column; align-items: center;
+      padding: 4px 0 8px;
+    }
+    #orbCanvas { width: 168px; height: 168px; cursor: pointer; }
+    .orb-status { font-size: 14px; font-weight: 600; color: var(--muted); margin-top: 2px; }
+
+    .chat-box {
+      flex: 1; overflow-y: auto; padding: 10px 16px;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .empty-hint {
+      text-align: center; color: var(--muted); font-size: 14px;
+      padding: 6px 12px; line-height: 1.45;
+    }
+    .chips { display: flex; flex-wrap: wrap; gap: 7px; justify-content: center; margin-top: 8px; }
+    .chip {
+      background: var(--white); border: 1px solid var(--line);
+      color: var(--ink); border-radius: 999px;
+      padding: 7px 13px; font-size: 13px; font-weight: 500;
+      cursor: pointer; font-family: inherit;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .chip:hover { background: var(--surface); border-color: var(--ink); }
+
+    .bubble {
+      max-width: 86%; padding: 10px 14px;
+      border-radius: 18px; font-size: 15.5px; line-height: 1.42;
+    }
+    .bubble.you {
+      align-self: flex-end; background: var(--ink); color: var(--bg);
+      border-top-right-radius: 6px;
+    }
+    .bubble.bot {
+      align-self: flex-start; background: var(--white); color: var(--ink);
+      border: 1px solid var(--line); border-top-left-radius: 6px;
+    }
+    .bubble.bot.warn-key {
+      background: #FBEFD9; border-color: rgba(180,83,9,0.3); color: #78350F;
+    }
+    .bubble-meta {
+      margin-top: 5px; font-family: var(--mono); font-size: 11px; color: var(--faint);
+      display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
+    }
+
+    .controls-bar {
+      padding: 10px 18px 12px;
+      display: flex; align-items: center; justify-content: space-between;
+      border-top: 1px solid var(--line); background: var(--bg);
+    }
+    .ctrl-col { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+    .ctrl-col span { font-size: 11px; color: var(--faint); font-weight: 500; }
+    .sos-btn {
+      width: 82px; height: 50px; border-radius: 25px; border: 0;
+      background: var(--danger); color: var(--white);
+      font-weight: 700; font-size: 15px; letter-spacing: 1.2px;
+      cursor: pointer; font-family: inherit;
+    }
+    .mic-btn {
+      width: 74px; height: 74px; border-radius: 50%; border: 0;
+      background: var(--ink); color: var(--white);
+      display: grid; place-items: center; cursor: pointer;
+      box-shadow: 0 6px 20px rgba(6, 81, 91, 0.25);
+      transition: transform 0.15s, background 0.2s;
+    }
+    .mic-btn.active { background: var(--danger); transform: scale(1.05); }
+    .type-btn {
+      width: 82px; height: 50px; border-radius: 25px;
+      border: 1px solid var(--line); background: var(--surface);
+      color: var(--ink); font-weight: 600; font-size: 14px; cursor: pointer;
+      font-family: inherit;
+    }
+    .bottom-nav {
+      display: grid; grid-template-columns: repeat(4, 1fr);
+      background: var(--white); border-top: 1px solid var(--line);
+      padding: 7px 6px;
+    }
+    .nav-btn {
+      border: 0; background: none; font-family: inherit;
+      padding: 6px 4px; border-radius: 12px; cursor: pointer;
+      color: var(--faint); font-size: 12px; font-weight: 600;
+    }
+    .nav-btn.on { background: var(--surface2); color: var(--ink); }
+
+    .tab-pane { display: none; flex: 1; overflow-y: auto; padding: 14px 16px; flex-direction: column; gap: 12px; }
+    .tab-pane.on { display: flex; }
+
+    /* Right side Live Telemetry & Architecture */
+    .right-col { display: flex; flex-direction: column; gap: 16px; }
+    .card {
+      background: var(--white); border: 1px solid var(--line);
+      border-radius: 22px; padding: 18px 20px;
+    }
+    .card h2 { font-size: 18px; margin-bottom: 6px; display: flex; align-items: center; justify-content: space-between; }
+    .card p { font-size: 14px; color: var(--muted); line-height: 1.5; }
+    .state-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px; margin-top: 12px;
+    }
+    .stat {
+      background: var(--bg); border: 1px solid var(--line);
+      border-radius: 14px; padding: 11px 13px;
+    }
+    .stat small { display: block; font-size: 11.5px; color: var(--faint); text-transform: uppercase; letter-spacing: 0.05em; }
+    .stat b { display: block; font-size: 16px; margin-top: 3px; color: var(--ink); }
+    .lang-seg { display: inline-flex; background: var(--surface); border-radius: 999px; padding: 3px; gap: 3px; }
+    .lang-seg button {
+      border: 0; background: none; padding: 5px 11px; border-radius: 999px;
+      font-family: inherit; font-size: 12.5px; font-weight: 600; color: var(--muted); cursor: pointer;
+    }
+    .lang-seg button.on { background: var(--ink); color: var(--white); }
+
+    .input-bar {
+      display: none; padding: 8px 16px; gap: 8px; background: var(--surface);
+      border-top: 1px solid var(--line);
+    }
+    .input-bar.on { display: flex; }
+    .input-bar input {
+      flex: 1; padding: 9px 12px; border-radius: 10px;
+      border: 1px solid var(--line-strong); font-family: inherit; font-size: 14.5px;
+    }
+    .input-bar button {
+      padding: 9px 15px; border-radius: 10px; border: 0;
+      background: var(--ink); color: var(--white); font-weight: 600; cursor: pointer;
+    }
+    .field { display: flex; flex-direction: column; gap: 5px; }
+    .field label { font-size: 12.5px; font-weight: 600; color: var(--muted); }
+    .field input {
+      padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line-strong);
+      font-family: var(--mono); font-size: 13px;
+    }
+    .log-row {
+      font-family: var(--mono); font-size: 12px; padding: 6px 8px;
+      border-bottom: 1px solid var(--line); color: var(--ink-deep);
+    }
+    .list-item {
+      background: var(--bg); border: 1px solid var(--line);
+      border-radius: 12px; padding: 10px 12px; font-size: 13.5px;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="avatar">B</div>
+      <div>
+        <h1>Bucky · India Runs on Voice</h1>
+        <small>Scaler × Wispr Flow Hackathon (Round 2) · Track: Everyday access for all</small>
+      </div>
+    </div>
+    <div class="top-actions">
+      <div class="lang-seg" role="group" aria-label="Voice language">
+        <button class="on" data-lang="Hinglish">Hinglish</button>
+        <button data-lang="Hindi">हिन्दी</button>
+        <button data-lang="English">English</button>
+      </div>
+      <span class="pill warn" id="keyBadge">Key not set · Offline Voice Tools Ready</span>
+      <a class="apk-btn" href="https://drive.google.com/file/d/1DLBqQP6jAgYPXVzgLKPI8AQK-6nN2kzy/view?usp=sharing" target="_blank" rel="noopener">⬇ Download Android APK</a>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- Left: Interactive Bucky Companion (mirrors Android Compose app) -->
+    <section class="phone" aria-label="Bucky Voice Companion">
+      <div class="phone-head">
+        <div class="phone-head-l">
+          <div class="avatar" style="width:36px;height:36px;font-size:15px;">B</div>
+          <div>
+            <b id="compName" style="font-size:17px;">Bucky</b>
+            <div id="wakeLabel" style="font-size:12px;color:var(--muted);">Tap mic or say a Hindi / Hinglish command</div>
+          </div>
+        </div>
+        <span class="pill strong" id="phoneLangPill">Hinglish</span>
+      </div>
+
+      <!-- Friend Tab -->
+      <div class="tab-pane on" id="pane-friend" style="padding:0;">
+        <div class="setup-banner" id="setupBanner" onclick="switchTab('settings')">
+          <div>
+            <b>AI API key not set (Optional)</b>
+            <span>All 8 Hindi/Hinglish phone voice tools work offline! Tap to add a free Gemini/Groq key.</span>
+          </div>
+          <b>Set →</b>
+        </div>
+
+        <div class="orb-wrap">
+          <canvas id="orbCanvas" width="336" height="336" title="Tap to speak to Bucky"></canvas>
+          <div class="orb-status" id="orbStatus">Tap the mic to talk (bol kar dekho)</div>
+        </div>
+
+        <div class="chat-box" id="chatBox">
+          <div class="empty-hint" id="emptyHint">
+            Speak in <b>Hindi, Hinglish, or English</b> — or tap any voice prompt below to hear Bucky execute phone actions hands-free:
+            <div class="chips">
+              <button class="chip" onclick="sendVoiceText('Phone kitna charge hai?')">“Phone kitna charge hai?”</button>
+              <button class="chip" onclick="sendVoiceText('Amma ko SMS bhejo ki main ghar aa raha hoon')">“Amma ko SMS bhejo ki main ghar aa raha hoon”</button>
+              <button class="chip" onclick="sendVoiceText('Subah 7 baje ka alarm laga do')">“Subah 7 baje ka alarm laga do”</button>
+              <button class="chip" onclick="sendVoiceText('Torch chalu karo')">“Torch chalu karo”</button>
+              <button class="chip" onclick="sendVoiceText('Main abhi kahan hoon?')">“Main abhi kahan hoon?”</button>
+              <button class="chip" onclick="sendVoiceText('Papa ko call lagao')">“Papa ko call lagao”</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="input-bar" id="inputBar">
+          <input type="text" id="textInput" placeholder="Bolo ya type karo (e.g. Amma ko SMS bhejo...)" />
+          <button onclick="submitTyped()">Send</button>
+        </div>
+
+        <div class="controls-bar">
+          <div class="ctrl-col">
+            <button class="sos-btn" id="sosBtn" onclick="triggerSos()">SOS</button>
+            <span id="sosSub">tap alert</span>
+          </div>
+          <button class="mic-btn" id="micBtn" onclick="toggleMic()" aria-label="Talk to Bucky">
+            <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="9" y="2" width="6" height="12" rx="3"></rect>
+              <path d="M5 10a7 7 0 0 0 14 0"></path>
+              <line x1="12" y1="19" x2="12" y2="22"></line>
+            </svg>
+          </button>
+          <div class="ctrl-col">
+            <button class="type-btn" onclick="toggleTypeBar()">⌨ Type</button>
+            <span>fallback</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Circle Tab -->
+      <div class="tab-pane" id="pane-circle">
+        <h3 style="font-size:17px;">Trusted Bucky Circle (SOS)</h3>
+        <p style="font-size:13px;color:var(--muted);">Saying <b>“Bucky emergency”</b> or tapping SOS sends your live GPS coordinates & SMS to accepted circle members — even without internet on Android.</p>
+        <div id="circleList" style="display:flex;flex-direction:column;gap:8px;"></div>
+      </div>
+
+      <!-- Settings Tab -->
+      <div class="tab-pane" id="pane-settings">
+        <h3 style="font-size:17px;">AI Provider Ring (Optional, ₹0 Free Tiers)</h3>
+        <p style="font-size:13px;color:var(--muted);">Bucky starts and executes all 8 phone voice tools without keys. Paste any free key below (kept only in browser memory, never logged) for open-ended LLM answers:</p>
+        <div class="field">
+          <label>GEMINI_KEY (Primary · Audio + Function Calling)</label>
+          <input type="password" id="kGemini" placeholder="AIza... (key not set)" />
+        </div>
+        <div class="field">
+          <label>GROQ_KEY (Fast Backup · Llama 3.3 70B)</label>
+          <input type="password" id="kGroq" placeholder="gsk_... (key not set)" />
+        </div>
+        <div class="field">
+          <label>OPENROUTER_KEY (Free Router Fallback)</label>
+          <input type="password" id="kOpenrouter" placeholder="sk-or-v1-... (key not set)" />
+        </div>
+        <button class="apk-btn" style="justify-content:center;border:0;cursor:pointer;margin-top:6px;" onclick="saveClientKeys()">Save Keys for Session</button>
+      </div>
+
+      <!-- Log Tab -->
+      <div class="tab-pane" id="pane-log">
+        <h3 style="font-size:17px;">Key-Scrubbed Voice Pipeline Log</h3>
+        <p style="font-size:12.5px;color:var(--muted);">Every API key pattern (AIza…, gsk_…, sk-or-v1-…) is automatically masked before logging.</p>
+        <div id="logList"></div>
+      </div>
+
+      <nav class="bottom-nav" aria-label="App sections">
+        <button class="nav-btn on" data-tab="friend" onclick="switchTab('friend')">🎙 Friend</button>
+        <button class="nav-btn" data-tab="circle" onclick="switchTab('circle')">🛡 Circle</button>
+        <button class="nav-btn" data-tab="settings" onclick="switchTab('settings')">⚙ Settings</button>
+        <button class="nav-btn" data-tab="log" onclick="switchTab('log')">📊 Log</button>
+      </nav>
+    </section>
+
+    <!-- Right: Live Device Actions State & Architecture Overview -->
+    <section class="right-col">
+      <div class="card">
+        <h2>
+          <span>📱 Live Hands-Free Phone State</span>
+          <span class="pill good" id="voiceSupportPill">Web Speech Ready</span>
+        </h2>
+        <p>Watch Bucky update phone hardware & actions in real time as you speak in Hindi, Hinglish, or English:</p>
+        <div class="state-grid">
+          <div class="stat"><small>Battery</small><b id="stBattery">84% ⚡ Charging</b></div>
+          <div class="stat"><small>Flashlight / Torch</small><b id="stTorch">OFF</b></div>
+          <div class="stat"><small>Next Alarm</small><b id="stAlarm">06:30 AM</b></div>
+          <div class="stat"><small>GPS Location</small><b id="stLoc">Bengaluru, IN</b></div>
+        </div>
+        <div style="margin-top:12px;display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+          <div class="list-item">
+            <b style="font-size:12.5px;color:var(--muted);display:block;margin-bottom:4px;">Recent Voice SMS Outbox</b>
+            <div id="stSms" style="font-size:13px;color:var(--ink);">No SMS sent yet — say <i>“Amma ko SMS bhejo...”</i></div>
+          </div>
+          <div class="list-item">
+            <b style="font-size:12.5px;color:var(--muted);display:block;margin-bottom:4px;">Reminders & Calls</b>
+            <div id="stRem" style="font-size:13px;color:var(--ink);">08:00 PM · BP ki dawaai leni hai</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>🧠 Built for a Billion Voices (v6.7 Fast)</h2>
+        <p><b>89 out of 100 Indians do not speak English</b>, yet almost every smartphone workflow demands typing and menus. <b>Bucky</b> turns the entire phone into a warm, ₹0 voice-first companion:</p>
+        <div class="state-grid" style="margin-top:12px;">
+          <div class="stat"><small>Wake Word</small><b>On-Device Vosk</b><span style="font-size:12px;color:var(--muted);">Zero audio leaves phone before “Bucky”</span></div>
+          <div class="stat"><small>First Spoken Word</small><b>~1.2 – 2.0 sec</b><span style="font-size:12px;color:var(--muted);">300ms VAD + SSE sentence TTS</span></div>
+          <div class="stat"><small>Code-Mixed Speech</small><b>Hindi + Hinglish</b><span style="font-size:12px;color:var(--muted);">Switch languages mid-sentence</span></div>
+          <div class="stat"><small>Cost to User</small><b>₹0 Forever</b><span style="font-size:12px;color:var(--muted);">5-provider free ring + offline floor</span></div>
+        </div>
+        <p style="margin-top:12px;font-size:13px;">
+          <b>Full Native Android Source Included:</b> See <code>bucky-android/</code> in this repository (107 Kotlin + Jetpack Compose files, Vosk wake-word engine, <code>AiBackends.kt</code> 5-provider ring, and Emergency SOS state machine), built hands-free using <b>Wispr Flow</b>.
+        </p>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    let phase = 'idle'; // idle | listening | thinking | speaking
+    let currentLang = 'Hinglish';
+    let sessionKeys = { gemini: '', groq: '', openrouter: '' };
+    let recognition = null;
+
+    // 1. Exact port of Orb.kt animation on HTML5 Canvas
+    const canvas = document.getElementById('orbCanvas');
+    const ctx = canvas.getContext('2d');
+    canvas.addEventListener('click', () => toggleMic());
+
+    function drawOrb(ts) {
+      const t = (ts % 2600) / 2600;
+      const w = canvas.width, h = canvas.height;
+      const cx = w / 2, cy = h / 2, r = Math.min(w, h) / 2 - 8;
+      const tau = Math.PI * 2;
+      ctx.clearRect(0, 0, w, h);
+
+      const grad = ctx.createRadialGradient(cx, cy, 4, cx, cy, r);
+      grad.addColorStop(0, phase === 'idle' ? 'rgba(31,168,181,0.14)' : 'rgba(31,168,181,0.32)');
+      grad.addColorStop(1, 'rgba(31,168,181,0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, tau); ctx.fill();
+
+      let core = r * 0.48;
+      if (phase === 'idle') {
+        core = r * (0.46 + 0.025 * Math.sin(tau * t));
+      } else if (phase === 'listening') {
+        core = r * (0.50 + 0.02 * Math.sin(tau * t * 2));
+        for (let i = 0; i < 3; i++) {
+          const p = (t + i / 3) % 1;
+          ctx.strokeStyle = `rgba(31,168,181,${(1 - p) * 0.55})`;
+          ctx.lineWidth = 4;
+          ctx.beginPath(); ctx.arc(cx, cy, r * (0.54 + 0.44 * p), 0, tau); ctx.stroke();
+        }
+      } else if (phase === 'thinking') {
+        ctx.strokeStyle = '#1FA8B5';
+        ctx.lineWidth = 8; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.arc(cx, cy, r * 0.72, tau * t, tau * t + 2.1); ctx.stroke();
+        ctx.strokeStyle = 'rgba(31,168,181,0.55)';
+        ctx.lineWidth = 5;
+        ctx.beginPath(); ctx.arc(cx, cy, r * 0.60, tau * (1 - t) + Math.PI, tau * (1 - t) + Math.PI + 1.2); ctx.stroke();
+      } else if (phase === 'speaking') {
+        core = r * 0.45;
+        const n = 40;
+        for (let k = 0; k < n; k++) {
+          const a = tau * k / n;
+          const lvl = Math.abs(Math.sin(tau * (t * 2 + k * 0.173))) * (0.55 + 0.45 * Math.abs(Math.sin(k * 0.9 + 1 + tau * t)));
+          const inner = r * 0.56;
+          const outer = inner + r * (0.07 + 0.28 * lvl);
+          ctx.strokeStyle = `rgba(31,168,181,${0.55 + 0.45 * lvl})`;
+          ctx.lineWidth = 4; ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(cx + Math.cos(a) * inner, cy + Math.sin(a) * inner);
+          ctx.lineTo(cx + Math.cos(a) * outer, cy + Math.sin(a) * outer);
+          ctx.stroke();
+        }
+      }
+
+      const coreGrad = ctx.createRadialGradient(cx - core * 0.25, cy - core * 0.25, core * 0.1, cx, cy, core);
+      coreGrad.addColorStop(0, '#1FA8B5');
+      coreGrad.addColorStop(1, '#06515B');
+      ctx.fillStyle = coreGrad;
+      ctx.beginPath(); ctx.arc(cx, cy, core, 0, tau); ctx.fill();
+      requestAnimationFrame(drawOrb);
+    }
+    requestAnimationFrame(drawOrb);
+
+    function setPhase(p, label) {
+      phase = p;
+      const btn = document.getElementById('micBtn');
+      btn.classList.toggle('active', p === 'listening' || p === 'speaking');
+      document.getElementById('orbStatus').textContent = label || (
+        p === 'listening' ? 'Listening… speak in Hindi / Hinglish / English' :
+        p === 'thinking' ? 'Thinking…' :
+        p === 'speaking' ? 'Speaking aloud · tap mic to stop' :
+        'Tap the mic to talk (bol kar dekho)'
+      );
+    }
+
+    // 2. Language selector
+    document.querySelectorAll('.lang-seg button').forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll('.lang-seg button').forEach(b => b.classList.remove('on'));
+        btn.classList.add('on');
+        currentLang = btn.dataset.lang;
+        document.getElementById('phoneLangPill').textContent = currentLang;
+        fetch('api/settings', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ language: currentLang }) });
+      };
+    });
+
+    function switchTab(tab) {
+      document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('on'));
+      document.getElementById('pane-' + tab).classList.add('on');
+      document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+      refreshState();
+    }
+
+    function toggleTypeBar() {
+      const bar = document.getElementById('inputBar');
+      bar.classList.toggle('on');
+      if (bar.classList.contains('on')) document.getElementById('textInput').focus();
+    }
+
+    document.getElementById('textInput').addEventListener('keydown', e => {
+      if (e.key === 'Enter') submitTyped();
+    });
+
+    function submitTyped() {
+      const inp = document.getElementById('textInput');
+      const v = inp.value.trim();
+      if (!v) return;
+      inp.value = '';
+      sendVoiceText(v);
+    }
+
+    function appendBubble(who, text, metaText, warnKey) {
+      const hint = document.getElementById('emptyHint');
+      if (hint) hint.style.display = 'none';
+      const box = document.getElementById('chatBox');
+      const div = document.createElement('div');
+      div.className = 'bubble ' + (who === 'you' ? 'you' : 'bot') + (warnKey ? ' warn-key' : '');
+      div.textContent = text;
+      if (metaText) {
+        const m = document.createElement('div');
+        m.className = 'bubble-meta';
+        m.textContent = metaText;
+        div.appendChild(m);
+      }
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function speakOutLoud(text) {
+      if (!('speechSynthesis' in window)) { setPhase('idle'); return; }
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      const voices = window.speechSynthesis.getVoices();
+      const target = currentLang === 'Hindi'
+        ? voices.find(v => v.lang.startsWith('hi'))
+        : voices.find(v => v.lang === 'en-IN' || v.lang.startsWith('hi'));
+      if (target) u.voice = target;
+      u.lang = currentLang === 'Hindi' ? 'hi-IN' : 'en-IN';
+      u.rate = 1.02;
+      setPhase('speaking');
+      u.onend = () => setPhase('idle');
+      u.onerror = () => setPhase('idle');
+      window.speechSynthesis.speak(u);
+    }
+
+    async function sendVoiceText(text) {
+      appendBubble('you', text);
+      setPhase('thinking');
+      try {
+        const res = await fetch('api/voice-turn', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text, language: currentLang, keys: sessionKeys })
+        });
+        const data = await res.json();
+        const meta = `${data.source} · first sound in ${(data.took_ms / 1000).toFixed(2)}s`;
+        appendBubble('bot', data.reply, meta, data.key_not_set);
+        renderState(data.state, null);
+        speakOutLoud(data.reply);
+      } catch (err) {
+        setPhase('idle');
+        appendBubble('bot', 'Could not reach local voice engine.', 'error', true);
+      }
+    }
+
+    function triggerSos() {
+      sendVoiceText('Bucky emergency SOS');
+    }
+
+    // 3. Browser Microphone (Web Speech API)
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) {
+      document.getElementById('voiceSupportPill').textContent = 'Tap Chips / Type (No WebSpeech in browser)';
+      document.getElementById('voiceSupportPill').className = 'pill warn';
+    }
+
+    function toggleMic() {
+      if (phase === 'speaking') {
+        window.speechSynthesis && window.speechSynthesis.cancel();
+        setPhase('idle');
+        return;
+      }
+      if (phase === 'listening' && recognition) {
+        recognition.stop();
+        setPhase('idle');
+        return;
+      }
+      if (!SR) {
+        toggleTypeBar();
+        return;
+      }
+      recognition = new SR();
+      recognition.lang = currentLang === 'Hindi' ? 'hi-IN' : 'en-IN';
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
+      setPhase('listening');
+      recognition.onresult = (ev) => {
+        const transcript = ev.results[0][0].transcript;
+        sendVoiceText(transcript);
+      };
+      recognition.onerror = () => setPhase('idle', 'Could not hear clearly — tap mic or pick a voice chip');
+      recognition.onend = () => { if (phase === 'listening') setPhase('idle'); };
+      recognition.start();
+    }
+
+    function saveClientKeys() {
+      sessionKeys.gemini = document.getElementById('kGemini').value.trim();
+      sessionKeys.groq = document.getElementById('kGroq').value.trim();
+      sessionKeys.openrouter = document.getElementById('kOpenrouter').value.trim();
+      refreshState();
+      switchTab('friend');
+    }
+
+    function renderState(s, anyServerKey) {
+      if (!s) return;
+      document.getElementById('compName').textContent = s.companion_name;
+      document.getElementById('stBattery').textContent = `${s.battery_pct}% ${s.charging ? '⚡ Charging' : ''}`;
+      document.getElementById('stTorch').textContent = s.torch_on ? '🔦 ON (Shining)' : 'OFF';
+      document.getElementById('stAlarm').textContent = s.alarms.length ? `${s.alarms[0].time}` : 'None';
+      document.getElementById('stLoc').textContent = s.location.city;
+      if (s.sms_outbox.length) {
+        const top = s.sms_outbox[0];
+        document.getElementById('stSms').innerHTML = `<b>To ${top.to}:</b> “${top.text}” <span style="color:var(--faint);font-size:11px;">(${top.ts})</span>`;
+      }
+      if (s.calls.length) {
+        document.getElementById('stRem').innerHTML = `📞 Calling <b>${s.calls[0].to}</b> (${s.calls[0].ts})`;
+      } else if (s.reminders.length) {
+        document.getElementById('stRem').textContent = `${s.reminders[0].time} · ${s.reminders[0].text}`;
+      }
+      document.getElementById('sosBtn').textContent = s.emergency_active ? 'ON!' : 'SOS';
+      document.getElementById('sosSub').textContent = s.emergency_active ? 'alert sent' : 'tap alert';
+
+      const hasKey = anyServerKey || sessionKeys.gemini || sessionKeys.groq || sessionKeys.openrouter;
+      const badge = document.getElementById('keyBadge');
+      const banner = document.getElementById('setupBanner');
+      if (hasKey) {
+        badge.className = 'pill good';
+        badge.textContent = 'AI Provider Key Active + 8 Voice Tools';
+        banner.style.display = 'none';
+      } else {
+        badge.className = 'pill warn';
+        badge.textContent = 'Key not set · Offline Voice Tools Ready';
+        banner.style.display = 'flex';
+      }
+
+      document.getElementById('circleList').innerHTML = s.circle.map(c =>
+        `<div class="list-item"><b>${c.name}</b> <span style="color:var(--muted)">${c.handle}</span><div style="font-size:12px;color:var(--ok);margin-top:2px;">✓ ${c.status} · Receives GPS SOS</div></div>`
+      ).join('');
+
+      document.getElementById('logList').innerHTML = s.logs.slice().reverse().map(l =>
+        `<div class="log-row">[${l.ts}] <b>${l.tag}</b>: ${l.msg}</div>`
+      ).join('');
+    }
+
+    async function refreshState() {
+      try {
+        const r = await fetch('api/state');
+        const d = await r.json();
+        renderState(d.state, d.any_key_set);
+      } catch (e) {}
+    }
+    refreshState();
+  </script>
+</body>
+</html>

@@ -9,7 +9,7 @@ Bucky is a **hands-free, voice-first AI companion built for India** — designed
 ## 🚀 How to Use Bucky (Step-by-Step)
 
 ### Option A · Use on Your Android Phone (Ready APK — 1 Minute)
-1. **Download the APK:** Open [**Bucky v6.7-fast APK (Google Drive) ↗**](https://drive.google.com/file/d/1DLBqQP6jAgYPXVzgLKPI8AQK-6nN2kzy/view?usp=sharing) on your Android phone (Android 8.0+).
+1. **Download the APK:** Open [**Bucky Final Release APK (Google Drive) ↗**](https://drive.google.com/file/d/1tihd8vHWLQeskRwWWjxZ5AMj7QvJruY_/view?usp=sharing) on your Android phone (Android 8.0+).
 2. **Install:** Tap the downloaded file. If Google Play Protect shows an unknown-sideload prompt, tap **More details → Install anyway** (standard for hackathon APKs outside the Play Store).
 3. **Allow Voice & Phone Permissions:** Open **Bucky** and grant **Microphone** (plus optional SMS/Location if you want hands-free texting and GPS SOS).
 4. **Start Talking (No Typing Needed!):**
@@ -64,7 +64,7 @@ docker compose up --build
 
 ---
 
-## ✨ Core Features Built in Round 2 (v6.7-fast)
+## ✨ Core Features Built in Round 2 (v6.6-final (Release Signed))
 
 | Capability | How it works |
 |---|---|

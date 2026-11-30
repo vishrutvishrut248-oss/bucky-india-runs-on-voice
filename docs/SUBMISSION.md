@@ -3,7 +3,7 @@
 **Project name:** Bucky
 **Track:** Everyday access for all
 **Repo:** https://github.com/vishrutvishrut248-oss/bucky-india-runs-on-voice
-**APK:** https://drive.google.com/file/d/1DLBqQP6jAgYPXVzgLKPI8AQK-6nN2kzy/view?usp=sharing
+**APK:** https://drive.google.com/file/d/1tihd8vHWLQeskRwWWjxZ5AMj7QvJruY_/view?usp=sharing
 
 ---
 
@@ -23,7 +23,7 @@ Bucky is a hands-free AI companion that lives on your phone — say "Bucky", spe
 ## Problem (India-specific)
 89 of 100 Indians do not speak English, yet almost every smartphone workflow assumes English menus and typing. Elders, first-time smartphone users, and low-literacy citizens struggle with nested forms — but they can talk effortlessly.
 
-## What we built (v6.7-fast)
+## What we built (v6.6-final (Release Signed))
 - **Wake word on-device** (Vosk) — no audio leaves the phone until "Bucky" is heard.
 - **Code-mixed understanding** — Hindi, Hinglish, English, mid-sentence switches.
 - **Low-latency spoken replies (~1–2s)** — 300ms VAD silence tail + SSE sentence streaming + Gemini TTS with phone HD voice fallback.
